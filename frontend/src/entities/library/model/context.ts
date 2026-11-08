@@ -1,0 +1,32 @@
+import { createContext, useContext } from 'react'
+import type { Book, NewBook } from '../../book'
+import type { PickupLocation } from '../../location'
+import type { Reservation } from '../../reservation'
+import type { LoadStatus } from '../../../shared'
+
+export interface ReserveOptions {
+  days: number
+  comment: string
+}
+
+export interface LibraryContextValue {
+  status: LoadStatus
+  errorMessage: string
+  books: Book[]
+  locations: PickupLocation[]
+  reservations: Reservation[]
+  notice: string
+  reload: () => void
+  dismissNotice: () => void
+  addBook: (draft: NewBook) => void
+  reserveBook: (bookId: number, options: ReserveOptions) => void
+  cancelReservation: (id: string) => void
+}
+
+export const LibraryContext = createContext<LibraryContextValue | null>(null)
+
+export function useLibrary(): LibraryContextValue {
+  const value = useContext(LibraryContext)
+  if (!value) throw new Error('useLibrary нужно вызывать внутри LibraryProvider')
+  return value
+}
