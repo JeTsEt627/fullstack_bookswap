@@ -89,6 +89,8 @@ async def response_error_handler(request: Request, exc: ResponseValidationError)
 ERROR_RESPONSES = {
     code: {"model": ErrorResponse, "description": description}
     for code, description in {
+        401: "Требуется вход",
+        403: "Нет доступа",
         404: "Запись или связанный объект не найдены",
         409: "Конфликт данных",
         422: "Некорректные данные запроса",

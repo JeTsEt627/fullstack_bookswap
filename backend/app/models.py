@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, ForeignKey, Index, String, Text, func, text
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -16,6 +16,8 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
     email: Mapped[str] = mapped_column(String(255), unique=True)
+
+    password_hash: Mapped[str | None] = mapped_column(String(255))
 
     reservations: Mapped[list[Reservation]] = relationship(
         back_populates="user", passive_deletes="all"
@@ -91,6 +93,17 @@ class Reservation(Base):
     )
     reserved_at: Mapped[date] = mapped_column(Date, server_default=func.current_date())
     due_at: Mapped[date] = mapped_column(Date)
+    comment: Mapped[str] = mapped_column(Text, default="", server_default="")
 
     book: Mapped[Book] = relationship(back_populates="reservations")
     user: Mapped[User] = relationship(back_populates="reservations")
+
+
+class RefreshSession(Base):
+    __tablename__ = "refresh_sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked: Mapped[bool] = mapped_column(default=False)

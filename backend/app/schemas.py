@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 
 PositiveInt = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
@@ -67,6 +67,7 @@ class ReservationCreate(RequestSchema):
     status: ReservationStatus = "reserved"
     reserved_at: date = Field(default_factory=date.today)
     due_at: date
+    comment: str = Field(default="", max_length=500)
 
     @model_validator(mode="after")
     def check_dates(self):
@@ -99,3 +100,36 @@ class ErrorResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: Literal["ok"]
+
+
+class RegisterRequest(UserCreate):
+    # Пробелы в пароле значимы, в отличие от имени и почты.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Укажите имя.")
+        return value.strip()
+
+
+
+class LoginRequest(RequestSchema):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+    user: UserRead
+
+
+class ReserveRequest(RequestSchema):
+    book_id: PositiveInt
+    days: Literal[7, 14, 21, 30] = 14
+    comment: str = Field(default="", max_length=500)
