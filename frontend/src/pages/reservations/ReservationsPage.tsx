@@ -3,7 +3,7 @@ import { Button } from '@mui/material'
 import { Link } from 'react-router-dom'
 import { BookCover, StatusChip } from '../../entities/book'
 import { useLibrary } from '../../entities/library'
-import { currentUser } from '../../entities/user'
+import { useAuth } from '../../entities/user'
 import { CancelReservationDialog } from '../../features/cancel-reservation'
 import { AsyncBoundary, dateAfterDays, EmptyState, formatDate, PageHeading } from '../../shared'
 
@@ -21,9 +21,10 @@ function ReservationsPage() {
 }
 
 function ReservationList() {
+  const { user } = useAuth()
   const { books, locations, reservations, cancelReservation } = useLibrary()
   const [cancelId, setCancelId] = useState<string | null>(null)
-  const mine = reservations.filter((item) => item.userId === currentUser.id)
+  const mine = reservations.filter((item) => item.userId === user?.id)
   const readyCount = mine.filter((item) => item.status === 'reserved').length
   const today = dateAfterDays(0)
 
@@ -60,7 +61,7 @@ function ReservationList() {
       <CancelReservationDialog
         open={cancelId !== null}
         onClose={() => setCancelId(null)}
-        onConfirm={() => { if (cancelId) cancelReservation(cancelId); setCancelId(null) }}
+        onConfirm={async () => { if (cancelId) await cancelReservation(cancelId); setCancelId(null) }}
       />
     </>
   )

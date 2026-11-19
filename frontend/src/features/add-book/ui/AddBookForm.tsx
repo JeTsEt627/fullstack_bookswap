@@ -1,4 +1,5 @@
-import { Button, MenuItem, TextField } from '@mui/material'
+import { useState } from 'react'
+import { Alert, Button, MenuItem, TextField } from '@mui/material'
 import { bookGenres } from '../../../entities/book'
 import type { NewBook } from '../../../entities/book'
 import type { PickupLocation } from '../../../entities/location'
@@ -7,15 +8,19 @@ import { descriptionLimit, emptyAddBook, validateAddBook } from '../model/valida
 
 interface AddBookFormProps {
   locations: PickupLocation[]
-  onSubmit: (book: NewBook) => void
+  onSubmit: (book: NewBook) => Promise<void>
   onCancel: () => void
 }
 
 function AddBookForm({ locations, onSubmit, onCancel }: AddBookFormProps) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
   const form = useForm(emptyAddBook, validateAddBook)
 
-  const submit = form.handleSubmit((values) => {
-    onSubmit({
+  const submit = form.handleSubmit(async (values) => {
+    setPending(true); setError('')
+    try {
+    await onSubmit({
       title: values.title.trim(),
       author: values.author.trim(),
       genre: values.genre,
@@ -25,6 +30,8 @@ function AddBookForm({ locations, onSubmit, onCancel }: AddBookFormProps) {
       description: values.description.trim(),
     })
     form.reset()
+    } catch (err) { setError(err instanceof Error ? err.message : 'Не удалось добавить книгу.') }
+    finally { setPending(false) }
   })
 
   return (
@@ -47,7 +54,8 @@ function AddBookForm({ locations, onSubmit, onCancel }: AddBookFormProps) {
         />
       </div>
       <div className="form-actions">
-        <Button type="submit" variant="contained">Добавить в каталог</Button>
+        {error && <Alert severity="error">{error}</Alert>}
+      <Button disabled={pending} type="submit" variant="contained">Добавить в каталог</Button>
         <Button type="button" onClick={onCancel}>Отмена</Button>
       </div>
     </form>

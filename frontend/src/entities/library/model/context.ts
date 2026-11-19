@@ -18,9 +18,9 @@ export interface LibraryContextValue {
   notice: string
   reload: () => void
   dismissNotice: () => void
-  addBook: (draft: NewBook) => void
-  reserveBook: (bookId: number, options: ReserveOptions) => void
-  cancelReservation: (id: string) => void
+  addBook: (draft: NewBook) => Promise<void>
+  reserveBook: (bookId: number, options: ReserveOptions) => Promise<void>
+  cancelReservation: (id: string) => Promise<void>
 }
 
 export const LibraryContext = createContext<LibraryContextValue | null>(null)

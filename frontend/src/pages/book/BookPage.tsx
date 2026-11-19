@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { BookCover, StatusChip } from '../../entities/book'
 import { useLibrary } from '../../entities/library'
 import { getBookStatus } from '../../entities/reservation'
-import { currentUser } from '../../entities/user'
+import { useAuth } from '../../entities/user'
 import { ReserveBookForm } from '../../features/reserve-book'
 import { AsyncBoundary } from '../../shared'
 import { NotFoundPage } from '../not-found'
@@ -19,6 +19,7 @@ function BookPage() {
 }
 
 function BookDetails() {
+  const { user } = useAuth()
   const { id } = useParams()
   const { books, locations, reservations, reserveBook } = useLibrary()
   const book = books.find((item) => String(item.id) === id)
@@ -26,7 +27,7 @@ function BookDetails() {
 
   const location = locations.find((item) => item.id === book.locationId)
   const status = getBookStatus(book.id, reservations)
-  const myReservation = reservations.find((item) => item.bookId === book.id && item.userId === currentUser.id)
+  const myReservation = reservations.find((item) => item.bookId === book.id && item.userId === user?.id)
 
   return (
     <>
@@ -42,7 +43,7 @@ function BookDetails() {
           {location && (
             <div className="pickup-summary"><span className="eyebrow">МЕСТО ВЫДАЧИ</span><h3>{location.name}</h3><p>{location.address} · {location.hours}</p><Link to={`/locations#location-${location.id}`}>Подробнее о пункте →</Link></div>
           )}
-          {status === 'available' ? (
+          {!user ? (<Button component={Link} to="/login" state={{ from: `/books/${book.id}` }} variant="contained">Войти для бронирования</Button>) : status === 'available' ? (
             <ReserveBookForm onSubmit={(options) => reserveBook(book.id, options)} />
           ) : myReservation ? (
             <div className="action-stack fade-in"><Alert severity="success">{status === 'reserved' ? 'Книга забронирована вами и ждёт выдачи.' : 'Эта книга сейчас у вас. Срок возврата указан в бронированиях.'}</Alert><Button component={Link} to="/reservations" variant="contained">Мои бронирования</Button></div>

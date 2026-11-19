@@ -1,1 +1,2 @@
-export { currentUser } from './model/currentUser'
+export { AuthProvider } from './model/AuthProvider'
+export { useAuth } from './model/context'

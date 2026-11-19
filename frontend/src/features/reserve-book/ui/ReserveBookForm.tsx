@@ -1,16 +1,24 @@
-import { Button, Checkbox, FormControl, FormControlLabel, FormHelperText, MenuItem, TextField } from '@mui/material'
+import { useState } from 'react'
+import { Alert, Button, Checkbox, FormControl, FormControlLabel, FormHelperText, MenuItem, TextField } from '@mui/material'
 import { useForm } from '../../../shared'
 import { commentLimit, initialReserve, loanPeriods, validateReserve } from '../model/validation'
 
 interface ReserveBookFormProps {
-  onSubmit: (options: { days: number; comment: string }) => void
+  onSubmit: (options: { days: number; comment: string }) => Promise<void>
 }
 
 function ReserveBookForm({ onSubmit }: ReserveBookFormProps) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
   const form = useForm(initialReserve, validateReserve)
   const agreeError = form.errorOf('agree')
 
-  const submit = form.handleSubmit((values) => onSubmit({ days: Number(values.days), comment: String(values.comment) }))
+  const submit = form.handleSubmit(async (values) => {
+    setPending(true); setError('')
+    try { await onSubmit({ days: Number(values.days), comment: String(values.comment) }) }
+    catch (err) { setError(err instanceof Error ? err.message : 'Не удалось забронировать книгу.') }
+    finally { setPending(false) }
+  })
 
   return (
     <form className="reserve-form" onSubmit={submit} noValidate aria-label="Бронирование книги">
@@ -28,7 +36,8 @@ function ReserveBookForm({ onSubmit }: ReserveBookFormProps) {
         />
         {agreeError && <FormHelperText role="alert">{agreeError}</FormHelperText>}
       </FormControl>
-      <Button type="submit" variant="contained" size="large">Забронировать книгу</Button>
+      {error && <Alert severity="error">{error}</Alert>}
+      <Button disabled={pending} type="submit" variant="contained" size="large">Забронировать книгу</Button>
     </form>
   )
 }

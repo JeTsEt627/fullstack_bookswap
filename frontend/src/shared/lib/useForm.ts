@@ -38,7 +38,7 @@ export function useForm<T extends FormValues>(initial: T, validate: (values: T) 
     }
   }
 
-  function handleSubmit(onValid: (values: T) => void) {
+  function handleSubmit(onValid: (values: T) => void | Promise<void>) {
     return (event: FormEvent) => {
       event.preventDefault()
       setSubmitted(true)

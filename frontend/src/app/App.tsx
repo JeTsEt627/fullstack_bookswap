@@ -9,6 +9,8 @@ import { NotFoundPage } from '../pages/not-found'
 import { ReservationsPage } from '../pages/reservations'
 import { StatisticsPage } from '../pages/statistics'
 import { Header } from '../widgets/header'
+import { AuthProvider, useAuth } from '../entities/user'
+import AuthPage, { RequireAuth } from '../pages/auth/AuthPage'
 import './styles/App.css'
 
 function Layout() {
@@ -32,9 +34,11 @@ function Layout() {
       <Header />
       <main ref={mainRef} id="main-content" className="container main-content" tabIndex={-1}>
         <Routes>
+          <Route path="/login" element={<AuthPage key="login" />} />
+          <Route path="/register" element={<AuthPage register key="register" />} />
           <Route path="/" element={<CatalogPage />} />
           <Route path="/books/:id" element={<BookPage />} />
-          <Route path="/reservations" element={<ReservationsPage />} />
+          <Route path="/reservations" element={<RequireAuth><ReservationsPage /></RequireAuth>} />
           <Route path="/locations" element={<LocationsPage />} />
           <Route path="/statistics" element={<StatisticsPage />} />
           <Route path="*" element={<NotFoundPage />} />
@@ -50,12 +54,12 @@ function Layout() {
   )
 }
 
+function LibrarySession() {
+  const { user, loading } = useAuth()
+  return <LibraryProvider key={loading ? 'loading' : user?.id ?? 'guest'}><Layout /></LibraryProvider>
+}
 function App() {
-  return (
-    <LibraryProvider>
-      <Layout />
-    </LibraryProvider>
-  )
+  return <AuthProvider><LibrarySession /></AuthProvider>
 }
 
 export default App
