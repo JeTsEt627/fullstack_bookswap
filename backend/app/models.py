@@ -77,6 +77,7 @@ class Reservation(Base):
             "uq_reservations_active_book",
             "book_id",
             unique=True,
+            sqlite_where=text("status IN ('reserved', 'borrowed')"),
             postgresql_where=text("status IN ('reserved', 'borrowed')"),
         ),
     )

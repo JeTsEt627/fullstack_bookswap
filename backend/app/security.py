@@ -60,7 +60,9 @@ def session_active(session: RefreshSession | None) -> bool:
     if session is None or session.revoked:
         return False
     # SQLite в автономных тестах возвращает datetime без часового пояса.
-    expiry = session.expires_at.replace(tzinfo=timezone.utc)
+    expiry = session.expires_at
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
     return expiry > datetime.now(timezone.utc)
 
 

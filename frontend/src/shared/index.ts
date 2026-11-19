@@ -1,4 +1,3 @@
-export { delay } from './api/delay'
 export { dateAfterDays, formatDate } from './lib/date'
 export { useForm } from './lib/useForm'
 export type { FormErrors } from './lib/useForm'

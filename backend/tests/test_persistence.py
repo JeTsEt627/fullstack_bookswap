@@ -1,99 +1,60 @@
-"""Проверка настоящего commit через API. Удаляются только записи этого теста."""
-
+"""Настоящий commit и новые соединения PostgreSQL; очистка только тестовых строк."""
 import unittest
 from uuid import uuid4
-
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
-
-from app.database import SessionLocal, engine, get_db
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+from support import SQLITE, engine
 from app.main import app
-from app.models import Book, PickupLocation, Reservation, User
+from app.models import Book, PickupLocation, RefreshSession, Reservation, User
+from app.security import token_hash
 
 
+@unittest.skipIf(SQLITE, 'Для проверки новых соединений нужна PostgreSQL')
 class PersistenceTests(unittest.TestCase):
-    @classmethod
-    def tearDownClass(cls):
-        engine.dispose()
-
-    def setUp(self):
-        self.assertNotIn(get_db, app.dependency_overrides)
-        self.created = []
-        self.addCleanup(self.remove_test_records)
-
-    def remove_test_records(self):
-        # Обратный порядок: сначала бронирования, затем книги и их родители.
-        with SessionLocal() as db:
-            for model, record_id in reversed(self.created):
-                db.execute(delete(model).where(model.id == record_id))
-            db.commit()
-        with SessionLocal() as db:
-            for model, record_id in self.created:
-                self.assertIsNone(db.get(model, record_id))
-
-    def create(self, client, resource, model, data):
-        response = client.post(f"/api/{resource}", json=data)
-        self.assertEqual(response.status_code, 201, response.text)
-        record = response.json()
-        self.created.append((model, record["id"]))
-        return record
-
-    def test_committed_data_survives_new_sessions_and_client(self):
-        marker = uuid4().hex
-        with TestClient(app) as client:
-            user = self.create(client, "users", User, {
-                "name": "Проверка сохранения", "email": f"persistence-{marker}@example.com",
-            })
-            location = self.create(client, "locations", PickupLocation, {
-                "name": f"Тестовый пункт {marker}", "address": "Тестовый адрес", "hours": "10–18",
-            })
-            book = self.create(client, "books", Book, {
-                "title": f"Тестовая книга {marker}", "author": "Автор", "genre": "Проза",
-                "year": 2020, "pages": 100, "location_id": location["id"],
-            })
-            data = {
-                "user_id": user["id"], "book_id": book["id"],
-                "reserved_at": "2026-09-28", "due_at": "2026-10-12",
-            }
-            reservation = self.create(client, "reservations", Reservation, data)
-
-            # Ошибки не должны сохранять дополнительные или несвязанные строки.
-            response = client.post("/api/reservations", json=data)
-            self.assertEqual(response.status_code, 409)
-            response = client.post("/api/reservations", json={**data, "book_id": 2147483647})
-            self.assertEqual(response.status_code, 404)
-            response = client.post("/api/reservations", json={**data, "due_at": "2026-09-01"})
-            self.assertEqual(response.status_code, 422)
-
-        # Закрываем пул: следующие чтения используют новые соединения PostgreSQL.
-        engine.dispose()
-        with SessionLocal() as db:
-            row = db.execute(
-                select(Reservation.id, User.email, Book.title, PickupLocation.name)
-                .select_from(Reservation)
-                .join(User, Reservation.user_id == User.id)
-                .join(Book, Reservation.book_id == Book.id)
-                .join(PickupLocation, Book.location_id == PickupLocation.id)
-                .where(Reservation.id == reservation["id"])
-            ).one()
-            self.assertEqual(tuple(row), (
-                reservation["id"], user["email"], book["title"], location["name"],
-            ))
-            count = db.scalar(
-                select(func.count()).select_from(Reservation)
-                .where(Reservation.user_id == user["id"])
-            )
-            self.assertEqual(count, 1)
-
-        with TestClient(app) as client:
-            for resource, record in (
-                ("users", user), ("locations", location),
-                ("books", book), ("reservations", reservation),
-            ):
-                response = client.get(f"/api/{resource}/{record['id']}")
+    def test_authentication_and_reservation_survive_new_connections(self):
+        user_id = book_id = location_id = None
+        try:
+            with TestClient(app, headers={'X-BookSwap-Request': '1'}) as client:
+                response = client.post('/api/auth/register', json={
+                    'name': 'Persistence', 'email': f'{uuid4().hex}@example.com', 'password': 'test password 123'})
+                self.assertEqual(response.status_code, 201, response.text)
+                result = response.json(); user_id = result['user']['id']
+                raw = client.cookies.get('bookswap_refresh')
+                client.headers['Authorization'] = f"Bearer {result['access_token']}"
+                with Session(engine) as db:
+                    location = PickupLocation(name='Тест', address='Тест', hours='10–18')
+                    db.add(location); db.commit(); location_id = location.id
+                response = client.post('/api/books', json={'title': 'Тест', 'author': 'Автор', 'genre': 'Проза', 'year': 2020, 'pages': 100, 'location_id': location_id})
+                self.assertEqual(response.status_code, 201)
+                book_id = response.json()['id']
+                response = client.post('/api/reservations', json={'book_id': book_id})
+                self.assertEqual(response.status_code, 201)
+                reservation = response.json()
+            engine.dispose()
+            with Session(engine) as db:
+                stored = db.get(Reservation, reservation['id'])
+                self.assertEqual(stored.user.id, user_id)
+                self.assertEqual(stored.book.location.id, location_id)
+                self.assertIsNotNone(db.scalar(select(RefreshSession).where(RefreshSession.token_hash == token_hash(raw))))
+            with TestClient(app, headers={'X-BookSwap-Request': '1'}) as client:
+                client.cookies.set('bookswap_refresh', raw)
+                response = client.post('/api/auth/refresh')
                 self.assertEqual(response.status_code, 200)
-                self.assertEqual(response.json(), record)
-
-
-if __name__ == "__main__":
-    unittest.main()
+                client.headers['Authorization'] = f"Bearer {response.json()['access_token']}"
+                self.assertEqual(client.get(f"/api/reservations/{reservation['id']}").json(), reservation)
+                rotated = client.cookies.get('bookswap_refresh')
+                self.assertEqual(client.post('/api/auth/logout').status_code, 204)
+            engine.dispose()
+            with TestClient(app, headers={'X-BookSwap-Request': '1'}) as client:
+                client.cookies.set('bookswap_refresh', rotated)
+                self.assertEqual(client.post('/api/auth/refresh').status_code, 401)
+        finally:
+            with Session(engine) as db:
+                if user_id:
+                    db.execute(delete(Reservation).where(Reservation.user_id == user_id))
+                    db.execute(delete(RefreshSession).where(RefreshSession.user_id == user_id))
+                    db.execute(delete(User).where(User.id == user_id))
+                if book_id: db.execute(delete(Book).where(Book.id == book_id))
+                if location_id: db.execute(delete(PickupLocation).where(PickupLocation.id == location_id))
+                db.commit()
