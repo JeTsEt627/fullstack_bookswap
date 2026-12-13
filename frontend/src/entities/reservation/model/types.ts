@@ -7,3 +7,5 @@ export interface Reservation {
   dueAt: string
   comment?: string
 }
+
+export type BookAvailability = ReadonlyMap<number, Reservation['status']>

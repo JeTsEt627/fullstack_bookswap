@@ -25,7 +25,7 @@ if SQLITE:
     def configure_sqlite(connection, _):
         connection.execute('PRAGMA foreign_keys=ON')
     Base.metadata.create_all(engine)
-    atexit.register(engine.dispose)
+atexit.register(engine.dispose)
 
 
 class ApiTestCase(unittest.TestCase):

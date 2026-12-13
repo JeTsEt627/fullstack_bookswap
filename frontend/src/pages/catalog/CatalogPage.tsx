@@ -5,15 +5,15 @@ import { Button, Collapse } from '@mui/material'
 import { BookCard } from '../../entities/book'
 import { useLibrary } from '../../entities/library'
 import { getBookStatus } from '../../entities/reservation'
-import { AddBookForm } from '../../features/add-book'
+import { BookForm } from '../../features/book-form'
 import { BookFilters, useBookFilters } from '../../features/filter-books'
 import { AsyncBoundary, EmptyState } from '../../shared'
 
 function CatalogPage() {
   const { user } = useAuth()
-  const { status, errorMessage, reload, books, locations, reservations, addBook } = useLibrary()
+  const { status, errorMessage, reload, books, locations, availability, addBook } = useLibrary()
   const [formOpen, setFormOpen] = useState(false)
-  const filters = useBookFilters(books, reservations)
+  const filters = useBookFilters(books, availability)
 
   return (
     <section aria-labelledby="catalog-title">
@@ -31,7 +31,7 @@ function CatalogPage() {
       <AsyncBoundary status={status} errorMessage={errorMessage} onRetry={reload}>
         <Collapse in={formOpen && Boolean(user)} unmountOnExit>
           <div id="add-book-panel" className="form-wrapper">
-            <AddBookForm
+            <BookForm
               locations={locations}
               onCancel={() => setFormOpen(false)}
               onSubmit={async (book) => { await addBook(book); setFormOpen(false) }}
@@ -41,7 +41,7 @@ function CatalogPage() {
         <BookFilters query={filters.query} genre={filters.genre} genres={filters.genres} onlyAvailable={filters.onlyAvailable} onChange={filters.update} />
         {filters.visibleBooks.length ? (
           <div className="book-grid">
-            {filters.visibleBooks.map((book) => <BookCard key={book.id} book={book} status={getBookStatus(book.id, reservations)} />)}
+            {filters.visibleBooks.map((book) => <BookCard key={book.id} book={book} status={getBookStatus(book.id, availability)} />)}
           </div>
         ) : books.length ? (
           <EmptyState title="Книги не найдены" description="Попробуйте другое название или измените фильтры.">

@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,9 +9,8 @@ from app import crud, services
 from app.database import get_db
 from app.errors import ERROR_RESPONSES
 from app.models import Book, PickupLocation, Reservation, User
-from app.schemas import BookCreate, BookRead, PickupLocationRead, ReservationRead, ReserveRequest, UserRead
+from app.schemas import BookAvailability, BookCreate, BookRead, PickupLocationRead, ReservationRead, ReserveRequest, UserRead
 from app.security import CurrentUser
-from app.routes.auth import commit
 
 router = APIRouter(responses=ERROR_RESPONSES)
 Database = Annotated[Session, Depends(get_db)]
@@ -37,24 +36,41 @@ def get_location(record_id: RecordId, db: Database):
 
 @router.get("/books", response_model=list[BookRead], tags=["Книги"])
 def list_books(db: Database):
-    return db.scalars(select(Book).order_by(Book.id)).all()
+    return db.scalars(select(Book).where(Book.archived.is_(False)).order_by(Book.id)).all()
 
 
-@router.get("/availability", tags=["Книги"])
+@router.get("/availability", response_model=list[BookAvailability], tags=["Книги"])
 def availability(db: Database):
-    # Публичны только занятость книги и статус, без данных читателя и сроков.
-    return [dict(row) for row in db.execute(select(Reservation.book_id, Reservation.status)
-        .where(Reservation.status.in_(["reserved", "borrowed"]))).mappings()]
+    return db.execute(select(Reservation.book_id, Reservation.status)
+        .where(Reservation.status.in_(services.ACTIVE_STATUSES))).mappings().all()
 
 
 @router.post("/books", response_model=BookRead, status_code=201, tags=["Книги"])
 def create_book(data: BookCreate, db: Database, user: CurrentUser):
-    return services.create_book(db, data.model_dump())
+    return services.create_book(db, data.model_dump(), user.id)
+
+
+@router.get("/books/mine", response_model=list[int], tags=["Книги"])
+def list_owned_book_ids(db: Database, user: CurrentUser, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return db.scalars(select(Book.id).where(
+        Book.owner_id == user.id, Book.archived.is_(False)
+    ).order_by(Book.id)).all()
 
 
 @router.get("/books/{record_id}", response_model=BookRead, tags=["Книги"])
 def get_book(record_id: RecordId, db: Database):
-    return services.get_record(db, Book, record_id)
+    return services.get_book(db, record_id)
+
+
+@router.put("/books/{record_id}", response_model=BookRead, tags=["Книги"])
+def update_book(record_id: RecordId, data: BookCreate, db: Database, user: CurrentUser):
+    return services.update_book(db, record_id, data.model_dump(), user.id)
+
+
+@router.delete("/books/{record_id}", status_code=204, tags=["Книги"])
+def delete_book(record_id: RecordId, db: Database, user: CurrentUser):
+    services.delete_book(db, record_id, user.id)
 
 
 @router.get("/reservations", response_model=list[ReservationRead], tags=["Бронирования"])
@@ -90,5 +106,5 @@ def cancel_reservation(record_id: RecordId, db: Database, user: CurrentUser):
     if record.status != "reserved":
         raise HTTPException(409, "Отменить можно только ожидающее выдачи бронирование.")
     record.status = "cancelled"
-    commit(db)
+    crud.commit(db)
     return record

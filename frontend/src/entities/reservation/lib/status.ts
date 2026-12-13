@@ -1,6 +1,6 @@
 import type { BookStatus } from '../../book'
-import type { Reservation } from '../model/types'
+import type { BookAvailability } from '../model/types'
 
-export function getBookStatus(bookId: number, reservations: Reservation[]): BookStatus {
-  return reservations.find((reservation) => reservation.bookId === bookId)?.status ?? 'available'
+export function getBookStatus(bookId: number, availability: BookAvailability): BookStatus {
+  return availability.get(bookId) ?? 'available'
 }

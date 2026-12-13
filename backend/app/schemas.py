@@ -52,13 +52,14 @@ class BookCreate(RequestSchema):
     location_id: PositiveInt
 
 
-class BookUpdate(BookCreate):
-    """Полное изменение книги (для будущего PUT)."""
-
-
 class BookRead(BookCreate):
     model_config = ConfigDict(from_attributes=True)
     id: PositiveInt
+
+
+class BookAvailability(BaseModel):
+    book_id: PositiveInt
+    status: Literal["reserved", "borrowed"]
 
 
 class ReservationCreate(RequestSchema):

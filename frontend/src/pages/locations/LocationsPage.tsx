@@ -3,7 +3,7 @@ import { getBookStatus } from '../../entities/reservation'
 import { AsyncBoundary, EmptyState } from '../../shared'
 
 function LocationsPage() {
-  const { status, errorMessage, reload, books, locations, reservations } = useLibrary()
+  const { status, errorMessage, reload, books, locations, availability } = useLibrary()
 
   return (
     <>
@@ -15,7 +15,7 @@ function LocationsPage() {
           <div className="locations-grid">
             {locations.map((location) => {
               const localBooks = books.filter((book) => book.locationId === location.id)
-              const available = localBooks.filter((book) => getBookStatus(book.id, reservations) === 'available').length
+              const available = localBooks.filter((book) => getBookStatus(book.id, availability) === 'available').length
 
               return (
                 <article className="location-card panel fade-in" id={`location-${location.id}`} key={location.id}>

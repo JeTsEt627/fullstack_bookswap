@@ -21,6 +21,7 @@ class PersistenceTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 201, response.text)
                 result = response.json(); user_id = result['user']['id']
                 raw = client.cookies.get('bookswap_refresh')
+                initial_cookies = response.cookies
                 client.headers['Authorization'] = f"Bearer {result['access_token']}"
                 with Session(engine) as db:
                     location = PickupLocation(name='Тест', address='Тест', hours='10–18')
@@ -28,6 +29,11 @@ class PersistenceTests(unittest.TestCase):
                 response = client.post('/api/books', json={'title': 'Тест', 'author': 'Автор', 'genre': 'Проза', 'year': 2020, 'pages': 100, 'location_id': location_id})
                 self.assertEqual(response.status_code, 201)
                 book_id = response.json()['id']
+                book_payload = {
+                    'title': 'Тест после редактирования', 'author': 'Автор', 'genre': 'Проза',
+                    'year': 2020, 'pages': 120, 'location_id': location_id,
+                }
+                self.assertEqual(client.put(f'/api/books/{book_id}', json=book_payload).status_code, 200)
                 response = client.post('/api/reservations', json={'book_id': book_id})
                 self.assertEqual(response.status_code, 201)
                 reservation = response.json()
@@ -36,18 +42,21 @@ class PersistenceTests(unittest.TestCase):
                 stored = db.get(Reservation, reservation['id'])
                 self.assertEqual(stored.user.id, user_id)
                 self.assertEqual(stored.book.location.id, location_id)
+                self.assertEqual(stored.book.owner_id, user_id)
+                self.assertEqual(stored.book.title, book_payload['title'])
                 self.assertIsNotNone(db.scalar(select(RefreshSession).where(RefreshSession.token_hash == token_hash(raw))))
             with TestClient(app, headers={'X-BookSwap-Request': '1'}) as client:
-                client.cookies.set('bookswap_refresh', raw)
+                client.cookies.update(initial_cookies)
                 response = client.post('/api/auth/refresh')
                 self.assertEqual(response.status_code, 200)
                 client.headers['Authorization'] = f"Bearer {response.json()['access_token']}"
                 self.assertEqual(client.get(f"/api/reservations/{reservation['id']}").json(), reservation)
-                rotated = client.cookies.get('bookswap_refresh')
+                self.assertNotEqual(client.cookies.get('bookswap_refresh'), raw)
+                rotated_cookies = response.cookies
                 self.assertEqual(client.post('/api/auth/logout').status_code, 204)
             engine.dispose()
             with TestClient(app, headers={'X-BookSwap-Request': '1'}) as client:
-                client.cookies.set('bookswap_refresh', rotated)
+                client.cookies.update(rotated_cookies)
                 self.assertEqual(client.post('/api/auth/refresh').status_code, 401)
         finally:
             with Session(engine) as db:

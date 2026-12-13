@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, String, Text, func, text
+from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, String, Text, false, func, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -55,6 +55,10 @@ class Book(Base):
     location_id: Mapped[int] = mapped_column(
         ForeignKey("pickup_locations.id", ondelete="RESTRICT"), index=True
     )
+    owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    archived: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     location: Mapped[PickupLocation] = relationship(back_populates="books")
     reservations: Mapped[list[Reservation]] = relationship(

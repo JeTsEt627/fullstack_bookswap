@@ -3,17 +3,18 @@ import { getBookStatus } from '../../entities/reservation'
 import { AsyncBoundary, EmptyState } from '../../shared'
 
 function StatisticsPage() {
-  const { status, errorMessage, reload, books, reservations } = useLibrary()
-  const available = books.filter((book) => getBookStatus(book.id, reservations) === 'available').length
-  const reserved = reservations.filter((item) => item.status === 'reserved').length
-  const borrowed = reservations.filter((item) => item.status === 'borrowed').length
+  const { status, errorMessage, reload, books, availability } = useLibrary()
+  const statuses = books.map((book) => getBookStatus(book.id, availability))
+  const available = statuses.filter((status) => status === 'available').length
+  const reserved = statuses.filter((status) => status === 'reserved').length
+  const borrowed = statuses.filter((status) => status === 'borrowed').length
   const genres = [...new Set(books.map((book) => book.genre))]
   const bookStats = [
     { label: 'Всего книг', count: books.length },
     { label: 'Доступно', count: available },
     { label: 'Ждут выдачи', count: reserved },
     { label: 'На руках', count: borrowed },
-    { label: 'Активных бронирований', count: reservations.length },
+    { label: 'Активных бронирований', count: reserved + borrowed },
   ]
 
   return (

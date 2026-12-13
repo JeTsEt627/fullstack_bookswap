@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.crud import commit
 from app.errors import ERROR_RESPONSES
 from app.models import RefreshSession, User
 from app.database import get_db
@@ -25,14 +26,6 @@ def check_browser_request(request: Request):
     # API используется через same-origin proxy; cross-origin доступ не разрешён.
     if request.headers.get("X-BookSwap-Request") != "1":
         raise HTTPException(403, "Отсутствует заголовок защиты запроса.")
-
-
-def commit(db: Session):
-    try:
-        db.commit()
-    except SQLAlchemyError:
-        db.rollback()
-        raise
 
 
 def issue(response: Response, session: RefreshSession, raw: str, user: User):

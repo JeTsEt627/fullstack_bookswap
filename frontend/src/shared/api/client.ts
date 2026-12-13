@@ -1,8 +1,15 @@
 export interface User { id: number; name: string; email: string }
 interface TokenResponse { access_token: string; user: User }
+interface FieldError { field: string; message: string }
 export class ApiError extends Error {
   status: number
-  constructor(message: string, status: number) { super(message); this.status = status }
+  errors: FieldError[]
+
+  constructor(message: string, status: number, errors: FieldError[] = []) {
+    super(message)
+    this.status = status
+    this.errors = errors
+  }
 }
 let accessToken: string | null = null
 let revision = 0
@@ -21,10 +28,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   headers.set('X-BookSwap-Request', '1')
   if (options.body) headers.set('Content-Type', 'application/json')
   const response = await fetch(`/api${path}`, { ...options, headers, credentials: 'same-origin' })
+    .catch(() => { throw new Error('Не удалось связаться с сервером. Проверьте подключение и повторите попытку.') })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    const fields = body.errors?.map((item: { message: string }) => item.message).join(' ')
-    throw new ApiError(fields || body.detail || 'Не удалось выполнить запрос.', response.status)
+    const errors: FieldError[] = Array.isArray(body?.errors) ? body.errors : []
+    const detail = typeof body?.detail === 'string' ? body.detail : 'Не удалось выполнить запрос.'
+    throw new ApiError(errors.map((item) => item.message).join(' ') || detail, response.status, errors)
   }
   return response.status === 204 ? undefined as T : response.json() as Promise<T>
 }

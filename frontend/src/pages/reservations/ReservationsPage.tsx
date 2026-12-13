@@ -3,9 +3,7 @@ import { Button } from '@mui/material'
 import { Link } from 'react-router-dom'
 import { BookCover, StatusChip } from '../../entities/book'
 import { useLibrary } from '../../entities/library'
-import { useAuth } from '../../entities/user'
-import { CancelReservationDialog } from '../../features/cancel-reservation'
-import { AsyncBoundary, dateAfterDays, EmptyState, formatDate, PageHeading } from '../../shared'
+import { AsyncBoundary, ConfirmDialog, dateAfterDays, EmptyState, formatDate, PageHeading } from '../../shared'
 
 function ReservationsPage() {
   const { status, errorMessage, reload } = useLibrary()
@@ -21,10 +19,8 @@ function ReservationsPage() {
 }
 
 function ReservationList() {
-  const { user } = useAuth()
-  const { books, locations, reservations, cancelReservation } = useLibrary()
+  const { books, locations, reservations: mine, cancelReservation } = useLibrary()
   const [cancelId, setCancelId] = useState<string | null>(null)
-  const mine = reservations.filter((item) => item.userId === user?.id)
   const readyCount = mine.filter((item) => item.status === 'reserved').length
   const today = dateAfterDays(0)
 
@@ -58,11 +54,16 @@ function ReservationList() {
         </EmptyState>
       )}
       <aside className="reading-note"><span aria-hidden="true">↳</span><div><h3>Хорошая история не должна ждать</h3><p>Если планы изменились, отмените бронь, чтобы книгу смог забрать другой читатель.</p></div></aside>
-      <CancelReservationDialog
-        open={cancelId !== null}
-        onClose={() => setCancelId(null)}
-        onConfirm={async () => { if (cancelId) await cancelReservation(cancelId); setCancelId(null) }}
-      />
+      {cancelId !== null && (
+        <ConfirmDialog
+          title="Отменить бронирование?"
+          description="Книга снова станет доступна другим читателям."
+          cancelLabel="Оставить бронь"
+          confirmLabel="Отменить бронь"
+          onClose={() => setCancelId(null)}
+          onConfirm={async () => { await cancelReservation(cancelId); setCancelId(null) }}
+        />
+      )}
     </>
   )
 }

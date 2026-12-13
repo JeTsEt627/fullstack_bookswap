@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { Book, NewBook } from '../../book'
-import type { PickupLocation } from '../../location'
-import type { Reservation } from '../../reservation'
+import type { NewBook } from '../../book'
 import { useAuth } from '../../user'
 import type { LoadStatus } from '../../../shared'
 import { api } from '../../../shared/api/client'
@@ -10,13 +8,15 @@ import { fetchLibrary } from '../api/libraryApi'
 import { LibraryContext } from './context'
 import type { ReserveOptions } from './context'
 
+const emptyLibrary: Awaited<ReturnType<typeof fetchLibrary>> = {
+  books: [], locations: [], reservations: [], availability: new Map(), ownedBookIds: new Set(),
+}
+
 function LibraryProvider({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
   const [status, setStatus] = useState<LoadStatus>('loading')
   const [errorMessage, setErrorMessage] = useState('')
-  const [books, setBooks] = useState<Book[]>([])
-  const [locations, setLocations] = useState<PickupLocation[]>([])
-  const [reservations, setReservations] = useState<Reservation[]>([])
+  const [library, setLibrary] = useState(emptyLibrary)
   const [notice, setNotice] = useState('')
   const [attempt, setAttempt] = useState(0)
   const identity = user?.id
@@ -30,7 +30,7 @@ function LibraryProvider({ children }: { children: ReactNode }) {
     if (loading) return
     fetchLibrary(Boolean(identity)).then((data) => {
       if (cancelled) return
-      setBooks(data.books); setLocations(data.locations); setReservations(data.reservations)
+      setLibrary(data)
       setStatus('ready')
     }).catch((error: unknown) => {
       if (cancelled) return
@@ -40,22 +40,34 @@ function LibraryProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true }
   }, [attempt, identity, loading])
 
-  async function mutate(path: string, data?: unknown) {
-    await api(path, { method: 'POST', ...(data ? { body: JSON.stringify(data) } : {}) }, true)
-    if (!mounted.current) return false
+  async function mutate(path: string, method: string, message: string, data?: unknown) {
+    await api(path, { method, body: data === undefined ? undefined : JSON.stringify(data) }, true)
+    if (!mounted.current) return
     reload()
-    return true
+    setNotice(message)
   }
-  async function addBook({ locationId, ...draft }: NewBook) {
-    if (await mutate('/books', { ...draft, location_id: locationId })) setNotice(`Книга «${draft.title}» добавлена в каталог.`)
+
+  function addBook({ locationId, ...draft }: NewBook) {
+    return mutate('/books', 'POST', `Книга «${draft.title}» добавлена в каталог.`, { ...draft, location_id: locationId })
   }
-  async function reserveBook(bookId: number, { days, comment }: ReserveOptions) {
-    if (await mutate('/reservations', { book_id: bookId, days, comment })) setNotice('Книга забронирована.')
+
+  function editBook(id: number, { locationId, ...draft }: NewBook) {
+    return mutate(`/books/${id}`, 'PUT', 'Изменения книги сохранены.', { ...draft, location_id: locationId })
   }
-  async function cancelReservation(id: string) {
-    if (await mutate(`/reservations/${id}/cancel`)) setNotice('Бронирование отменено.')
+
+  function deleteBook(id: number) {
+    return mutate(`/books/${id}`, 'DELETE', 'Книга удалена из каталога.')
   }
-  return <LibraryContext.Provider value={{ status, errorMessage, books, locations, reservations, notice,
-    reload, dismissNotice: () => setNotice(''), addBook, reserveBook, cancelReservation }}>{children}</LibraryContext.Provider>
+
+  function reserveBook(bookId: number, { days, comment }: ReserveOptions) {
+    return mutate('/reservations', 'POST', 'Книга забронирована.', { book_id: bookId, days, comment })
+  }
+
+  function cancelReservation(id: string) {
+    return mutate(`/reservations/${id}/cancel`, 'POST', 'Бронирование отменено.')
+  }
+
+  return <LibraryContext.Provider value={{ ...library, status, errorMessage, notice,
+    reload, dismissNotice: () => setNotice(''), addBook, editBook, deleteBook, reserveBook, cancelReservation }}>{children}</LibraryContext.Provider>
 }
 export default LibraryProvider
